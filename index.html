@@ -1,58 +1,39 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>HemaKart Shopping</title>
+    <title>TechStore | MySQL E-Commerce</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+    <header>
+        <h1>TechStore</h1>
+        <button id="cart-toggle-btn">Cart (<span id="cart-count">0</span>)</button>
+    </header>
 
-<header>
-    <h1>HemaKart</h1>
-    <div>Shopping Cart: <span id="cart-count">0</span></div>
-</header>
+    <main>
+        <section id="product-grid" class="grid"></section>
+    </main>
 
-<section class="hero">
-    <h2>Welcome to HemaKart</h2>
-    <p>Discover amazing products at great prices.</p>
-</section>
+    <!-- Slide-out Cart & Checkout Drawer -->
+    <aside id="cart-drawer" class="drawer hidden">
+        <div class="drawer-header">
+            <h2>Your Cart</h2>
+            <button id="close-cart-btn">&times;</button>
+        </div>
+        <div id="cart-items"></div>
+        <div class="cart-footer">
+            <p class="total">Total: $<span id="cart-total">0.00</span></p>
+            <form id="checkout-form">
+                <input type="text" id="customer-name" placeholder="Full Name" required>
+                <input type="email" id="customer-email" placeholder="Email Address" required>
+                <button type="submit" class="btn-primary">Place Order</button>
+            </form>
+            <p id="order-status"></p>
+        </div>
+    </aside>
 
-<main>
-    <h2>Our Products</h2>
-    <div id="products" class="products">
-        Loading products...
-    </div>
-
-    <section class="checkout">
-        <h2>Your Shopping Cart</h2>
-        <div id="cart-items">Your cart is empty.</div>
-        <h3 id="total">Total: ₹0</h3>
-
-        <h2>Customer Details</h2>
-        <form id="checkout-form">
-            <input
-                type="text"
-                id="customer-name"
-                placeholder="Enter your name"
-                required
-            >
-
-            <input
-                type="email"
-                id="email"
-                placeholder="Enter your email"
-                required
-            >
-
-            <button type="submit">Place Order</button>
-        </form>
-
-        <p id="message"></p>
-    </section>
-</main>
-
-<script src="app.js"></script>
+    <script src="app.js"></script>
 </body>
 </html>
