@@ -1,134 +1,123 @@
-
-from flask import Flask, request, jsonify
-from flask_cors import CORS
 import mysql.connector
-from decimal import Decimal
+from mysql.connector import Error
+from flask import Flask, jsonify, request, send_from_directory
+from flask_cors import CORS
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder="static", static_url_path="")
 CORS(app)
 
-def get_db():
-    return mysql.connector.connect(
-        host="localhost",
-        user="shopuser",
-        password="shop_password",
-        database="ecommerce"
-    )
+# Update these credentials to match your local MySQL server
+DB_CONFIG = {
+    "host": "localhost",
+    "user": "root",
+    "password": "your_mysql_password",
+    "database": "ecommerce_db",
+}
 
+
+def get_db_connection():
+    return mysql.connector.connect(**DB_CONFIG)
+
+
+# Serve Frontend
+@app.route("/")
+def serve_index():
+    return send_from_directory(app.static_folder, "index.html")
+
+
+# API: Get all products
 @app.route("/api/products", methods=["GET"])
 def get_products():
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT id, name, description, CAST(price AS FLOAT) AS price, stock, image_url FROM products")
+        products = cursor.fetchall()
+        return jsonify(products)
+    except Error as e:
+        return jsonify({"error": f"Database error: {str(e)}"}), 500
+    finally:
+        if cursor:
+            cursor.close()
+        if conn and conn.is_connected():
+            conn.close()
 
-    db = get_db()
-    cursor = db.cursor(dictionary=True)
 
-    cursor.execute("SELECT * FROM products")
-
-    products = cursor.fetchall()
-
-    cursor.close()
-    db.close()
-
-    for product in products:
-        product["price"] = float(product["price"])
-
-    return jsonify(products)
-
-
+# API: Create a new order
 @app.route("/api/orders", methods=["POST"])
 def create_order():
-
     data = request.get_json()
-
-    customer = data.get("customer_name", "").strip()
-    email = data.get("email", "").strip()
+    customer_name = data.get("customer_name")
+    customer_email = data.get("customer_email")
     items = data.get("items", [])
 
-    if not customer or not email or not items:
-        return jsonify({"error": "Customer details and cart are required"}), 400
+    if not customer_name or not customer_email or not items:
+        return jsonify({"error": "Missing required order details"}), 400
 
-    db = get_db()
-    cursor = db.cursor()
-
+    conn = None
+    cursor = None
     try:
-        total = Decimal("0.00")
-        checked_items = []
+        conn = get_db_connection()
+        conn.start_transaction()
+        cursor = conn.cursor(dictionary=True)
 
+        total_amount = 0.0
+        validated_items = []
+
+        # Lock rows and verify stock using DB prices
         for item in items:
-            product_id = int(item["product_id"])
-            quantity = int(item["quantity"])
-
-            if quantity < 1:
-                raise ValueError("Invalid quantity")
-
             cursor.execute(
-                "SELECT price, stock FROM products WHERE id=%s FOR UPDATE",
-                (product_id,)
+                "SELECT id, name, CAST(price AS FLOAT) AS price, stock FROM products WHERE id = %s FOR UPDATE",
+                (item["id"],),
             )
-
             product = cursor.fetchone()
 
             if not product:
-                raise ValueError("Product not found")
+                raise ValueError(f"Product ID {item['id']} not found.")
+            if product["stock"] < item["quantity"]:
+                raise ValueError(f"Insufficient stock for {product['name']}.")
 
-            if product[1] < quantity:
-                raise ValueError("Insufficient stock")
+            line_total = product["price"] * item["quantity"]
+            total_amount += line_total
+            validated_items.append((product["id"], item["quantity"], product["price"]))
 
-            price = Decimal(str(product[0]))
-            total += price * quantity
-
-            checked_items.append((product_id, quantity, price))
-
+        # Insert Order
         cursor.execute(
-            """INSERT INTO orders
-            (customer_name, email, total_amount)
-            VALUES (%s, %s, %s)""",
-            (customer, email, total)
+            "INSERT INTO orders (customer_name, customer_email, total_amount) VALUES (%s, %s, %s)",
+            (customer_name, customer_email, round(total_amount, 2)),
         )
-
         order_id = cursor.lastrowid
 
-        for product_id, quantity, price in checked_items:
-
+        # Insert Order Items & Decrement Stock
+        for product_id, quantity, price in validated_items:
             cursor.execute(
-                """INSERT INTO order_items
-                (order_id, product_id, quantity, unit_price)
-                VALUES (%s, %s, %s, %s)""",
-                (order_id, product_id, quantity, price)
+                "INSERT INTO order_items (order_id, product_id, quantity, price) VALUES (%s, %s, %s, %s)",
+                (order_id, product_id, quantity, price),
             )
-
             cursor.execute(
                 "UPDATE products SET stock = stock - %s WHERE id = %s",
-                (quantity, product_id)
+                (quantity, product_id),
             )
 
-        db.commit()
+        conn.commit()
+        return jsonify({"message": "Order placed successfully!", "order_id": order_id}), 201
 
-        return jsonify({
-            "message": "Order placed successfully",
-            "order_id": order_id,
-            "total": float(total)
-        }), 201
-
-    except (ValueError, TypeError, KeyError) as error:
-        db.rollback()
-        return jsonify({"error": str(error)}), 400
-
-    except Exception:
-        db.rollback()
-        app.logger.exception("Order failed")
-        return jsonify({"error": "Internal server error"}), 500
-
+    except ValueError as e:
+        if conn:
+            conn.rollback()
+        return jsonify({"error": str(e)}), 400
+    except Error as e:
+        if conn:
+            conn.rollback()
+        return jsonify({"error": f"MySQL error: {str(e)}"}), 500
     finally:
-        cursor.close()
-        db.close()
-
-
-@app.route("/api/health", methods=["GET"])
-def health():
-    db = get_db()
-    db.close()
-    return jsonify({"status": "Application running"})
+        if cursor:
+            cursor.close()
+        if conn and conn.is_connected():
+            conn.close()
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=False)
+    app.run(debug=True, port=5000)
