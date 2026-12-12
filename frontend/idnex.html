@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NovaCart | Modern Tech & Lifestyle Store</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <div class="nav-brand">Nova<span>Cart</span></div>
+    <div class="nav-search">
+      <input type="text" id="search-input" placeholder="Search laptops, audio, accessories..." oninput="filterProducts()" />
+    </div>
+    <div class="nav-actions">
+      <button class="btn-outline" onclick="toggleOrdersModal()">My Orders</button>
+      <button class="btn-cart" onclick="toggleCart()">
+        Cart (<span id="cart-count">0</span>)
+      </button>
+    </div>
+  </nav>
+
+  <section class="hero">
+    <div class="hero-content">
+      <span class="badge">NEW ARRIVALS 2026</span>
+      <h1>Next-Gen Gear for Creators & Engineers</h1>
+      <p>Free express shipping on orders over $100. 30-day hassle-free returns.</p>
+      <a href="#catalog" class="btn-primary">Shop Collection</a>
+    </div>
+  </section>
+
+  <main id="catalog" class="container">
+    <div class="toolbar">
+      <h2>Featured Catalog</h2>
+      <div class="categories" id="category-filters">
+        <button class="cat-btn active" onclick="setCategory('All', this)">All</button>
+        <button class="cat-btn" onclick="setCategory('Laptops', this)">Laptops</button>
+        <button class="cat-btn" onclick="setCategory('Audio', this)">Audio</button>
+        <button class="cat-btn" onclick="setCategory('Accessories', this)">Accessories</button>
+        <button class="cat-btn" onclick="setCategory('Monitors', this)">Monitors</button>
+      </div>
+    </div>
+
+    <div id="product-grid" class="product-grid">Loading catalog...</div>
+  </main>
+
+  <!-- Slide-over Cart Drawer -->
+  <div id="cart-drawer" class="drawer hidden">
+    <div class="drawer-header">
+      <h3>Shopping Cart</h3>
+      <button class="close-btn" onclick="toggleCart()">&times;</button>
+    </div>
+    <div id="cart-items" class="drawer-body"></div>
+    <div class="drawer-footer">
+      <div class="summary-row"><span>Subtotal</span><span>$<span id="cart-subtotal">0.00</span></span></div>
+      <div class="summary-row"><span>Shipping</span><span id="cart-shipping">FREE</span></div>
+      <div class="summary-row total"><span>Total</span><span>$<span id="cart-total">0.00</span></span></div>
+
+      <form id="checkout-form" onsubmit="submitOrder(event)">
+        <input type="text" id="cust-name" placeholder="Full Name" required />
+        <input type="email" id="cust-email" placeholder="Email Address" required />
+        <input type="text" id="cust-address" placeholder="Shipping Address" required />
+        <button type="submit" class="btn-primary full-width">Complete Purchase</button>
+      </form>
+      <p id="checkout-msg"></p>
+    </div>
+  </div>
+
+  <!-- Order History Modal -->
+  <div id="orders-modal" class="modal hidden">
+    <div class="modal-content">
+      <div class="drawer-header">
+        <h3>Recent Orders</h3>
+        <button class="close-btn" onclick="toggleOrdersModal()">&times;</button>
+      </div>
+      <div id="orders-list" class="orders-body">Loading orders...</div>
+    </div>
+  </div>
+
+  <footer>
+    <p>&copy; 2026 NovaCart Inc. | Cloud-Native 3-Tier DevOps Storefront</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

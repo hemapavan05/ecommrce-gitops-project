@@ -1,0 +1,24 @@
+mysql:
+  image: mysql:8.0
+  storage: 2Gi
+  rootPassword: rootpassword123
+  database: ecommerce
+  user: ecom_user
+  password: ecom_pass
+
+backend:
+  replicaCount: 2
+  image:
+    repository: your-dockerhub-user/ecommerce-backend
+    tag: latest
+    pullPolicy: Always
+  port: 5000
+
+frontend:
+  replicaCount: 2
+  image:
+    repository: your-dockerhub-user/ecommerce-frontend
+    tag: latest
+    pullPolicy: Always
+  serviceType: LoadBalancer
+  port: 80

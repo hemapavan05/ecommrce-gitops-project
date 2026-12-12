@@ -1,0 +1,106 @@
+pipeline {
+    agent any
+
+    triggers {
+        // Automatically triggers when a GitHub webhook pushes to the repo
+        githubPush()
+    }
+
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
+    environment {
+        GITHUB_REPO_URL = 'https://github.com/your-github-username/ecommerce-repo.git'
+        GITHUB_BRANCH   = 'main'
+        DOCKERHUB_USER  = 'your-dockerhub-user'
+        FRONTEND_IMAGE  = "${DOCKERHUB_USER}/ecommerce-frontend"
+        BACKEND_IMAGE   = "${DOCKERHUB_USER}/ecommerce-backend"
+        KUBE_NAMESPACE  = 'ecommerce'
+        HELM_RELEASE    = 'novacart'
+    }
+
+    stages {
+        stage('Checkout from GitHub') {
+            steps {
+                git branch: "${GITHUB_BRANCH}",
+                    credentialsId: 'github-creds',
+                    url: "${GITHUB_REPO_URL}"
+
+                script {
+                    // Use short Git commit SHA + Build Number as unique image tag
+                    env.GIT_COMMIT_SHORT = sh(script: "git rev-parse --short HEAD", returnStdout: true).trim()
+                    env.IMAGE_TAG = "${BUILD_NUMBER}-${env.GIT_COMMIT_SHORT}"
+                    echo "Building GitHub Commit: ${env.GIT_COMMIT_SHORT} | Image Tag: ${env.IMAGE_TAG}"
+                }
+            }
+        }
+
+        stage('Validate Kubernetes & Helm Manifests') {
+            steps {
+                sh 'helm lint ./helm/ecommerce'
+                sh 'helm template novacart ./helm/ecommerce > /dev/null'
+            }
+        }
+
+        stage('Build Docker Images') {
+            parallel {
+                stage('Build Frontend') {
+                    steps {
+                        sh "docker build -t ${FRONTEND_IMAGE}:${IMAGE_TAG} -t ${FRONTEND_IMAGE}:latest ./frontend"
+                    }
+                }
+                stage('Build Backend') {
+                    steps {
+                        sh "docker build -t ${BACKEND_IMAGE}:${IMAGE_TAG} -t ${BACKEND_IMAGE}:latest ./backend"
+                    }
+                }
+            }
+        }
+
+        stage('Push Images to Docker Hub') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                    sh 'echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin'
+                    sh "docker push ${FRONTEND_IMAGE}:${IMAGE_TAG}"
+                    sh "docker push ${FRONTEND_IMAGE}:latest"
+                    sh "docker push ${BACKEND_IMAGE}:${IMAGE_TAG}"
+                    sh "docker push ${BACKEND_IMAGE}:latest"
+                }
+            }
+        }
+
+        stage('Deploy to Kubernetes via Helm') {
+            steps {
+                withCredentials([file(credentialsId: 'kubeconfig-creds', variable: 'KUBECONFIG')]) {
+                    sh """
+                        helm upgrade --install ${HELM_RELEASE} ./helm/ecommerce \
+                          --namespace ${KUBE_NAMESPACE} \
+                          --create-namespace \
+                          --set frontend.image.repository=${FRONTEND_IMAGE} \
+                          --set frontend.image.tag=${IMAGE_TAG} \
+                          --set backend.image.repository=${BACKEND_IMAGE} \
+                          --set backend.image.tag=${IMAGE_TAG} \
+                          --wait --timeout 5m
+                    """
+                    sh "kubectl get pods,svc -n ${KUBE_NAMESPACE}"
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "Deployment succeeded for commit ${env.GIT_COMMIT_SHORT}!"
+        }
+        failure {
+            echo "Pipeline failed for commit ${env.GIT_COMMIT_SHORT}. Check stage logs."
+        }
+        always {
+            sh 'docker logout || true'
+            cleanWs()
+        }
+    }
+}
